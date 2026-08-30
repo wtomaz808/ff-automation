@@ -1,4 +1,4 @@
-const state = { availableCache: [], myTeamSlot: null };
+const state = { availableCache: [], myTeamSlot: null, chatHistory: [] };
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -168,6 +168,40 @@ document.getElementById("reset-btn").addEventListener("click", async () => {
 document.getElementById("position-filter").addEventListener("change", refreshAvailable);
 document.getElementById("search-box").addEventListener("input", renderAvailable);
 document.getElementById("team-slot-select").addEventListener("change", refreshRecommendations);
+
+function appendChatMessage(role, text) {
+  const container = document.getElementById("chat-messages");
+  const div = document.createElement("div");
+  div.className = "chat-msg " + role;
+  div.textContent = text;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+document.getElementById("chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("chat-input");
+  const message = input.value.trim();
+  if (!message) return;
+  appendChatMessage("user", message);
+  input.value = "";
+  input.disabled = true;
+  try {
+    const res = await api("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, history: state.chatHistory }),
+    });
+    appendChatMessage("assistant", res.reply);
+    state.chatHistory.push({ role: "user", content: message });
+    state.chatHistory.push({ role: "assistant", content: res.reply });
+  } catch (err) {
+    appendChatMessage("assistant", "Error: " + err.message);
+  } finally {
+    input.disabled = false;
+    input.focus();
+  }
+});
 
 refreshAll();
 setInterval(refreshAll, 10000);

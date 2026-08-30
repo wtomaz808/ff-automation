@@ -58,3 +58,11 @@ SCORING_MAP = {
     "half-ppr": "half-ppr",
     "standard": "standard",
 }
+
+# Azure OpenAI (Gov Cloud) - used for the live draft-chat/RAG feature.
+# No API key: auth is via Azure AD (AzureCliCredential locally / managed
+# identity once deployed), scoped with the "Cognitive Services OpenAI User"
+# role on this resource.
+AZURE_OPENAI_ENDPOINT = "https://ff-automation-openai.openai.azure.us/"
+AZURE_OPENAI_DEPLOYMENT = "gpt-4.1-mini"
+AZURE_OPENAI_API_VERSION = "2024-10-21"

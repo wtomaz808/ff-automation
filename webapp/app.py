@@ -29,6 +29,11 @@ class TeamNameRequest(BaseModel):
     name: str
 
 
+class ChatRequest(BaseModel):
+    message: str
+    history: list[dict] | None = None
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return (BASE_DIR / "templates" / "index.html").read_text(encoding="utf-8")
@@ -115,3 +120,10 @@ def simulate_full_mock():
 def set_team_name(req: TeamNameRequest):
     state.set_team_name(req.slot, req.name)
     return state.team_names
+
+
+@app.post("/api/chat")
+def chat(req: ChatRequest):
+    from core.chat import get_chat_reply
+    reply = get_chat_reply(req.message, req.history)
+    return {"reply": reply}

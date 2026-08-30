@@ -53,7 +53,7 @@ button.draft-btn { background: var(--good); color: #052e12; font-weight: bold; }
 
 main {
   display: grid;
-  grid-template-columns: 1fr 1.4fr 0.8fr;
+  grid-template-columns: 1fr 1.4fr 0.8fr 1fr;
   grid-template-rows: auto auto;
   gap: 12px;
   padding: 12px;
@@ -89,6 +89,16 @@ th { color: var(--muted); position: sticky; top: 0; background: var(--panel); }
 .rec-card ul { margin: 6px 0 0 16px; padding: 0; font-size: 12px; color: #d1d5db; }
 
 .roster-slot { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #2d3748; font-size: 13px; }
+
+.draft-chat { display: flex; flex-direction: column; }
+#chat-messages { flex: 1; overflow-y: auto; margin-bottom: 8px; min-height: 200px; }
+.chat-msg { margin-bottom: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; white-space: pre-wrap; }
+.chat-msg.user { background: #1e3a5f; text-align: right; }
+.chat-msg.assistant { background: #111827; }
+#chat-form { display: flex; gap: 6px; }
+#chat-input {
+  flex: 1; background: #111827; color: var(--text); border: 1px solid #374151; border-radius: 4px; padding: 6px 8px;
+}
 
 .board-grid { display: grid; gap: 2px; font-size: 11px; }
 .board-cell {
