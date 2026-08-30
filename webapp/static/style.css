@@ -39,6 +39,10 @@ header h1 { font-size: 18px; margin: 0; }
   color: #052e12;
 }
 .header-actions { margin-left: auto; display: flex; gap: 8px; }
+.sync-banner {
+  margin: 0 12px; padding: 8px 12px; border-radius: 6px; background: #78350f; color: #fef3c7; font-size: 13px;
+}
+.sync-banner.ok { background: #14532d; color: #dcfce7; }
 button {
   background: var(--accent);
   color: white;

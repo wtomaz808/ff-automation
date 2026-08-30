@@ -11,9 +11,11 @@ from pydantic import BaseModel
 
 from core.config import LEAGUE_NAME, LEAGUE_URL, DRAFT_DATETIME_DISPLAY
 from core.draft_state import DraftState
+from cbs.draft_sync import DraftBoardSync
 
 app = FastAPI(title=LEAGUE_NAME)
 state = DraftState()
+board_sync = DraftBoardSync()
 
 BASE_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -127,3 +129,20 @@ def chat(req: ChatRequest):
     from core.chat import get_chat_reply
     reply = get_chat_reply(req.message, req.history)
     return {"reply": reply}
+
+
+@app.post("/api/sync/start")
+def sync_start():
+    board_sync.start()
+    return board_sync.status()
+
+
+@app.post("/api/sync/stop")
+def sync_stop():
+    board_sync.stop()
+    return board_sync.status()
+
+
+@app.get("/api/sync/status")
+def sync_status():
+    return board_sync.status()

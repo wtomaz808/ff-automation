@@ -1,4 +1,4 @@
-const state = { availableCache: [], myTeamSlot: null, chatHistory: [] };
+const state = { availableCache: [], myTeamSlot: null, chatHistory: [], syncEnabled: false };
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -10,7 +10,33 @@ async function api(path, opts) {
 }
 
 async function refreshAll() {
-  await Promise.all([refreshLeagueInfo(), refreshBoard(), refreshAvailable(), refreshRecommendations(), refreshMyRoster()]);
+  await Promise.all([refreshLeagueInfo(), refreshBoard(), refreshAvailable(), refreshRecommendations(), refreshMyRoster(), refreshSyncStatus()]);
+}
+
+async function refreshSyncStatus() {
+  const status = await api("/api/sync/status");
+  state.syncEnabled = status.running;
+  const btn = document.getElementById("sync-toggle-btn");
+  btn.textContent = status.running ? "Disable CBS Auto-Sync" : "Enable CBS Auto-Sync";
+
+  const banner = document.getElementById("sync-banner");
+  if (!status.running) {
+    banner.style.display = "none";
+    return;
+  }
+  banner.style.display = "block";
+  if (status.last_error) {
+    banner.className = "sync-banner";
+    banner.textContent = "CBS Auto-Sync error: " + status.last_error + " (fix and re-enable, or draft manually)";
+  } else if (status.unmatched.length) {
+    banner.className = "sync-banner";
+    banner.textContent = "CBS Auto-Sync: couldn't confidently match pick(s) " +
+      status.unmatched.map(u => `#${u.overall_pick} ("${u.text}")`).join(", ") +
+      " - please enter manually below.";
+  } else {
+    banner.className = "sync-banner ok";
+    banner.textContent = "CBS Auto-Sync active - picks are syncing automatically from the live draft board.";
+  }
 }
 
 let leagueInfoLoaded = false;
@@ -163,6 +189,19 @@ document.getElementById("reset-btn").addEventListener("click", async () => {
   if (!confirm("Reset the entire draft? This clears all picks.")) return;
   await api("/api/reset", { method: "POST" });
   location.reload();
+});
+
+document.getElementById("sync-toggle-btn").addEventListener("click", async () => {
+  try {
+    if (state.syncEnabled) {
+      await api("/api/sync/stop", { method: "POST" });
+    } else {
+      await api("/api/sync/start", { method: "POST" });
+    }
+    await refreshSyncStatus();
+  } catch (e) {
+    alert(e.message);
+  }
 });
 
 document.getElementById("position-filter").addEventListener("change", refreshAvailable);

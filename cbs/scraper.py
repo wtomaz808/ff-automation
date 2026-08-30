@@ -5,6 +5,31 @@ Selectors were reverse-engineered from the live Dirty Water league site
 from cbs.client import CBSClient
 
 
+def get_draft_board_cells(page) -> list:
+    """Parse /draft/board's pick cells. Returns list of dicts:
+    {overall_pick, status, text} where status is 'pending', 'on_the_clock',
+    or 'filled'. Caller is responsible for navigating `page` to /draft/board
+    first (kept separate from CBSClient so a poller can reuse one page).
+    """
+    return page.evaluate(
+        """
+        () => {
+            const cells = Array.from(document.querySelectorAll('td[id^="cellpick"]'));
+            return cells.map(td => {
+                const overallPick = parseInt(td.id.replace('cellpick', ''), 10);
+                const sticker = td.querySelector('.sticker');
+                const cls = sticker ? sticker.className : '';
+                let status = 'pending';
+                if (cls.includes('on-the-clock')) status = 'on_the_clock';
+                else if (!cls.includes('pending')) status = 'filled';
+                return { overallPick, status, text: (sticker ? sticker.innerText : '').trim() };
+            });
+        }
+        """
+    )
+
+
+
 def get_my_roster() -> list:
     """Scrape the logged-in user's own roster from /teams."""
     with CBSClient() as cbs:
