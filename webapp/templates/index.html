@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Dirty Water Fantasy Football League - Draft Assistant</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="icon" href="/static/images/dwffl_logo.png" />
+</head>
+<body>
+  <header>
+    <img src="/static/images/dwffl_logo.png" alt="DWFFL logo" class="league-logo" onerror="this.style.display='none'" />
+    <div class="header-title">
+      <h1 id="league-name">Draft Assistant</h1>
+      <div id="draft-time" class="draft-time"></div>
+    </div>
+    <div id="turn-banner" class="turn-banner"></div>
+    <div class="header-actions">
+      <button id="sim-until-turn-btn">Simulate to My Turn</button>
+      <button id="sim-full-mock-btn">Run Full Mock Draft</button>
+      <button id="undo-btn">Undo Last Pick</button>
+      <button id="reset-btn" class="danger">Reset Draft</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel recommendations">
+      <h2>Recommended Picks (My Team)</h2>
+      <div id="recommendations-list"></div>
+    </section>
+
+    <section class="panel available">
+      <h2>Available Players</h2>
+      <div class="filters">
+        <select id="position-filter">
+          <option value="">All Positions</option>
+          <option value="QB">QB</option>
+          <option value="RB">RB</option>
+          <option value="WR">WR</option>
+          <option value="TE">TE</option>
+          <option value="K">K</option>
+          <option value="DST">DST</option>
+        </select>
+        <input id="search-box" type="text" placeholder="Search player..." />
+        <label>Draft to team:
+          <select id="team-slot-select"></select>
+        </label>
+      </div>
+      <table id="available-table">
+        <thead>
+          <tr><th>ADP</th><th>Tier</th><th>Name</th><th>Pos</th><th>Team</th><th>Bye</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section class="panel my-roster">
+      <h2><img src="/static/images/team_logo.png" alt="Team logo" class="team-logo" />My Roster</h2>
+      <div id="my-roster-list"></div>
+    </section>
+
+    <section class="panel board">
+      <h2>Draft Board</h2>
+      <div id="board-container"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
