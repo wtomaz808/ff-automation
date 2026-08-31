@@ -14,8 +14,14 @@ from core.draft_state import DraftState
 from cbs.draft_sync import DraftBoardSync
 
 app = FastAPI(title=LEAGUE_NAME)
-state = DraftState()
 board_sync = DraftBoardSync()
+
+
+def _state() -> DraftState:
+    # Fresh instance per call so we always reflect the latest state on disk -
+    # the background CBS sync poller writes to the same file from its own
+    # DraftState instances, so a single long-lived global here would go stale.
+    return DraftState()
 
 BASE_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -52,33 +58,33 @@ def get_league_info():
 
 @app.get("/api/board")
 def get_board():
-    return state.board()
+    return _state().board()
 
 
 @app.get("/api/available")
 def get_available(position: str | None = None):
-    return [p.to_dict() for p in state.available_players(position)]
+    return [p.to_dict() for p in _state().available_players(position)]
 
 
 @app.get("/api/recommendations")
 def get_recommendations(team_slot: int | None = None, top_n: int = 10):
-    return state.get_recommendations(top_n=top_n, team_slot=team_slot)
+    return _state().get_recommendations(top_n=top_n, team_slot=team_slot)
 
 
 @app.get("/api/roster/{slot}")
 def get_roster(slot: int):
-    return [p.to_dict() for p in state.team_roster(slot)]
+    return [p.to_dict() for p in _state().team_roster(slot)]
 
 
 @app.get("/api/team_names")
 def get_team_names():
-    return state.team_names
+    return _state().team_names
 
 
 @app.post("/api/draft")
 def draft_player(req: DraftPickRequest):
     try:
-        player = state.draft_player(req.player_id, req.team_slot)
+        player = _state().draft_player(req.player_id, req.team_slot)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return player.to_dict()
@@ -86,7 +92,7 @@ def draft_player(req: DraftPickRequest):
 
 @app.post("/api/undo")
 def undo_last():
-    player = state.undo_last()
+    player = _state().undo_last()
     if not player:
         raise HTTPException(status_code=400, detail="No picks to undo")
     return player.to_dict()
@@ -94,13 +100,13 @@ def undo_last():
 
 @app.post("/api/reset")
 def reset_draft():
-    state.reset()
+    _state().reset()
     return {"status": "reset"}
 
 
 @app.post("/api/simulate/one")
 def simulate_one():
-    player = state.auto_pick()
+    player = _state().auto_pick()
     if not player:
         raise HTTPException(status_code=400, detail="Draft is complete or no players available")
     return player.to_dict()
@@ -108,18 +114,19 @@ def simulate_one():
 
 @app.post("/api/simulate/until-my-turn")
 def simulate_until_my_turn():
-    picked = state.simulate_until_my_turn()
+    picked = _state().simulate_until_my_turn()
     return [p.to_dict() for p in picked]
 
 
 @app.post("/api/simulate/full-mock")
 def simulate_full_mock():
-    picked = state.simulate_full_mock_draft()
+    picked = _state().simulate_full_mock_draft()
     return {"picks_made": len(picked)}
 
 
 @app.post("/api/team_name")
 def set_team_name(req: TeamNameRequest):
+    state = _state()
     state.set_team_name(req.slot, req.name)
     return state.team_names
 

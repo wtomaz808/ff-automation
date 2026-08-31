@@ -15,13 +15,15 @@ from core.draft_state import DraftState
 from core.models import Player
 
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+_POSITION_ALIASES = {"DEF": "DST", "PK": "K"}
 
 
 def _normalize(s: str) -> str:
     return re.sub(r"[^a-z0-9\s]", "", s.lower())
 
 
-def _match_player(text: str, players: List[Player]) -> Optional[Player]:
+def _match_player_by_substring(text: str, players: List[Player]) -> Optional[Player]:
+    """Fallback: requires the player's FULL name to appear verbatim in the text."""
     text_norm = _normalize(text)
     candidates = []
     for p in players:
@@ -29,6 +31,63 @@ def _match_player(text: str, players: List[Player]) -> Optional[Player]:
         if tokens and all(t in text_norm for t in tokens):
             candidates.append(p)
     return candidates[0] if len(candidates) == 1 else None
+
+
+def _match_player(text: str, players: List[Player], overall_pick: Optional[int] = None) -> Optional[Player]:
+    """CBS's draft board abbreviates names as "F. Lastname" (e.g. "J. Gibbs" for
+    Jahmyr Gibbs), so a full-name substring match never hits. Parse the
+    structured cell layout instead - pick label / name / position / [bullet] /
+    team / bye - and match on (position, first-initial, last-name), using team
+    only as a soft tiebreaker (team abbreviation conventions differ between
+    CBS and our ADP data source, e.g. "JAC" vs "JAX" for Jacksonville, and our
+    ADP source can even have two same-name-initial players sharing a team
+    code, e.g. Bijan Robinson/Brian Robinson both listed as ATL - so an exact
+    team match is preferred but not required). If still ambiguous, break the
+    tie by whichever candidate's ADP is closest to this pick number - a real
+    pick is virtually always near the player's ADP, not a big reach. Falls
+    back to the full-name substring match, then to position+team only (for
+    defenses/kickers where the name format differs)."""
+    lines = [l.strip() for l in text.split("\n") if l.strip() and l.strip() != "\u2022"]
+    if len(lines) >= 4:
+        name_part, position_part, team_part = lines[1], lines[2].upper(), lines[3].upper()
+        position_part = _POSITION_ALIASES.get(position_part, position_part)
+        m = re.match(r"^([A-Za-z])\.?\s+(.+)$", name_part)
+        if m:
+            initial = m.group(1).lower()
+            last_name_part = _normalize(m.group(2))
+            name_candidates = []
+            for p in players:
+                if position_part and p.position != position_part:
+                    continue
+                name_tokens = [t for t in _normalize(p.name).split() if t not in _SUFFIXES]
+                if not name_tokens:
+                    continue
+                first, last = name_tokens[0], " ".join(name_tokens[1:])
+                if not first or first[0] != initial:
+                    continue
+                if last_name_part != last and last_name_part not in last and last not in last_name_part:
+                    continue
+                name_candidates.append(p)
+            if len(name_candidates) == 1:
+                return name_candidates[0]
+            if len(name_candidates) > 1:
+                if team_part:
+                    team_matched = [p for p in name_candidates if p.team.upper() == team_part]
+                    if len(team_matched) == 1:
+                        return team_matched[0]
+                    if team_matched:
+                        name_candidates = team_matched
+                if overall_pick is not None:
+                    name_candidates.sort(key=lambda p: abs(p.adp - overall_pick))
+                    return name_candidates[0]
+        # DST/team-defense rows don't follow the "F. Lastname" format - fall
+        # back to matching on position + team alone.
+        if position_part == "DST" and team_part:
+            candidates = [p for p in players if p.position == "DST" and p.team.upper() == team_part]
+            if len(candidates) == 1:
+                return candidates[0]
+
+    return _match_player_by_substring(text, players)
 
 
 class DraftBoardSync:
@@ -87,7 +146,7 @@ class DraftBoardSync:
             # out-of-order cell can't corrupt turn tracking.
             if overall_pick != len(state.pick_history) + 1:
                 continue
-            player = _match_player(cell["text"], state.available_players())
+            player = _match_player(cell["text"], state.available_players(), overall_pick)
             if player:
                 state.draft_player(player.player_id)
                 self.unmatched = [u for u in self.unmatched if u["overall_pick"] != overall_pick]
