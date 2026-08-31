@@ -1,14 +1,18 @@
 """Read-only Playwright client for CBS Sports fantasy football.
 
 CBS's login form is protected by CAPTCHA/bot-detection, which flags a fresh
-throwaway Chromium instance almost immediately. Instead, we drive a real
+throwaway Chromium instance almost immediately. Locally, we drive a real
 Microsoft Edge browser (channel="msedge") with its own dedicated, persistent
 profile directory (data/edge_profile/) - much less likely to be flagged, and
 once you've logged in there once, the profile stays logged in across runs.
 
 Run `scripts/cbs_login.py` once (or whenever your session expires) to log in
-yourself in that Edge profile; this client then reuses it for read-only
-page fetches.
+yourself in that Edge profile; this client then reuses it for read-only page
+fetches. In a container (no Edge binary installed), we fall back to
+Playwright's bundled Chromium reusing the SAME profile directory - this only
+works for already-authenticated scraping (Chromium/Edge share the same
+underlying cookie storage format), not for a fresh login, which always
+requires a real, human-interactive Edge session (see doc/AZURE_DEPLOYMENT.md).
 """
 from pathlib import Path
 
@@ -42,12 +46,19 @@ class CBSClient:
                 "(a real Edge window will open for you to sign in manually)."
             )
         self._playwright = sync_playwright().start()
-        self._context = self._playwright.chromium.launch_persistent_context(
-            user_data_dir=str(EDGE_PROFILE_DIR),
-            channel="msedge",
-            headless=self.headless,
-            args=["--disable-blink-features=AutomationControlled"],
-        )
+        launch_args = {
+            "user_data_dir": str(EDGE_PROFILE_DIR),
+            "headless": self.headless,
+            "args": ["--disable-blink-features=AutomationControlled"],
+        }
+        try:
+            self._context = self._playwright.chromium.launch_persistent_context(
+                channel="msedge", **launch_args
+            )
+        except Exception:
+            # No Edge binary available (e.g. in a container) - fall back to
+            # bundled Chromium, reusing the same authenticated profile.
+            self._context = self._playwright.chromium.launch_persistent_context(**launch_args)
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):

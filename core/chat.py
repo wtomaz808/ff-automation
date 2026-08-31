@@ -61,10 +61,14 @@ def get_chat_reply(message: str, history: Optional[List[Dict[str, str]]] = None)
     context = _build_context(state)
 
     try:
-        from azure.identity import AzureCliCredential, get_bearer_token_provider
+        from azure.identity import DefaultAzureCredential, get_bearer_token_provider, AzureAuthorityHosts
         from openai import AzureOpenAI
 
-        credential = AzureCliCredential()
+        # DefaultAzureCredential + the Gov Cloud authority works both locally
+        # (falls back to the signed-in `az login` session) and in Azure
+        # Container Apps (uses the system-assigned managed identity) without
+        # any code change between environments - no API keys either way.
+        credential = DefaultAzureCredential(authority=AzureAuthorityHosts.AZURE_GOVERNMENT)
         token_provider = get_bearer_token_provider(credential, "https://cognitiveservices.azure.us/.default")
         client = AzureOpenAI(
             azure_endpoint=AZURE_OPENAI_ENDPOINT,

@@ -44,6 +44,59 @@ different account) - the two auth systems don't share sign-in state.
 4. **Cost/quota**: Azure OpenAI Gov Cloud model availability is more limited than commercial
    (only gpt-4o/4.1/4.1-mini/5.1 were available at provisioning time in usgovvirginia).
 
+## Container Apps deployment - DONE (`azure_full`, 2026-08-30)
+Web UI + RAG chat successfully deployed to Azure Container Apps. **CBS auto-sync/scraping
+was intentionally left out of this deployment** (see risks above) - the container serves
+the draft assistant, mock draft, and chat features only; CBS features remain local-only.
+
+Resources added in `rg-FF-automation`:
+- ACR: `ffautomationacr` (admin disabled; pulls use the container's managed identity)
+- Storage account `ffautomationst` + file share `appdata`, registered with the Container
+  Apps environment as `appdata-storage`, mounted at `/app/data` for persistent draft state.
+- Container Apps environment: `ff-automation-env`
+- Container App: `ff-automation-app`, public URL:
+  `https://ff-automation-app.greenwave-b455ee05.usgovvirginia.azurecontainerapps.us/`
+- System-assigned managed identity granted "Cognitive Services OpenAI User" (on the OpenAI
+  resource) and "AcrPull" (on the ACR) - no secrets/API keys anywhere in the deployment.
+
+Build/deploy gotchas hit and fixed:
+- **`python:3.12-slim`'s Debian "trixie" base broke `playwright install --with-deps`**
+  (font package names like `ttf-ubuntu-font-family`/`ttf-unifont` don't exist for trixie;
+  Playwright's OS detection fell back to an unsupported ubuntu20.04 profile). Fixed by
+  switching the Dockerfile to `mcr.microsoft.com/playwright/python:v1.49.0-noble`, which
+  ships Python + all browser OS deps pre-installed and matched. Pinned `playwright==1.49.0`
+  in requirements.txt to match the image tag exactly (avoid any browser-revision skew from
+  patch-version mismatches).
+- **`az acr build`'s source packaging does NOT respect `.dockerignore`/`.gitignore`** for
+  what gets tarred/uploaded - it only excludes `.git`, `.gitignore`, and `.venv` by default.
+  A local `data/edge_profile/` (586MB Edge browser profile) made the upload extremely slow
+  until it was temporarily moved out of the repo root before running `az acr build`, then
+  moved back afterward. If this bites again: check for any large git-ignored directories at
+  the repo root before running ACR builds.
+- **Azure Gov Cloud ACR domain (`.azurecr.us`) isn't recognized by the `containerapp`
+  CLI extension's "is this ACR" detection**, which is presumably hardcoded for the
+  commercial `.azurecr.io` suffix. `az containerapp create --registry-server ... --system-assigned`
+  (no explicit username/password) fails with "Usage error: --registry-server,
+  --registry-password and --registry-username are required together if not using Azure
+  Container Registry" even though it IS an ACR. Workaround: temporarily enable ACR admin
+  (`az acr update --admin-enabled true`), create the app with those admin credentials, then
+  immediately switch to identity-based pull with `az containerapp registry set --identity
+  system` and disable ACR admin again (`--admin-enabled false`). End state has zero
+  standing admin credentials.
+- Adding a persistent Azure Files volume mount isn't fully exposed via simple `create`/`update`
+  flags in this preview CLI extension - had to `az containerapp show -o yaml`, hand-edit in
+  a `volumes:` block + `volumeMounts:` on the container, then `az containerapp update --yaml`
+  the whole file back. Azure CLI didn't complain about the extra read-only fields
+  (`id`, `systemData`, `outboundIpAddresses`, etc.) left in the exported YAML.
+- `core/chat.py` was switched from `AzureCliCredential` to `DefaultAzureCredential` (still
+  with `authority=AzureAuthorityHosts.AZURE_GOVERNMENT`) specifically so the exact same code
+  works unchanged both locally (falls back to the `az login` session) and in the container
+  (picks up the system-assigned managed identity) - verified working in both environments.
+- `cbs/client.py` now tries `channel="msedge"` first and falls back to bundled Chromium on
+  any exception (e.g. no Edge binary in a container), reusing the same profile directory -
+  written defensively for a future attempt at containerizing CBS features, NOT yet verified
+  end-to-end (no Edge-authenticated profile has been tested via the Chromium fallback path).
+
 ## Local dev environment gotchas
 - **uvicorn runs without `--reload`.** Editing any `core/*.py` file has no effect on an
   already-running server - it must be killed and restarted. Restart, THEN call `/api/reset`
